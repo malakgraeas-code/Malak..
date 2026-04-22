@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الراعي الشامل - النسخة النهائية 2026</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        :root { --primary: #1a2a3a; --accent: #3498db; --success: #2ecc71; --danger: #e74c3c; --bg: #f4f7f9; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; padding-bottom: 80px; }
+        
+        /* الهيدر */
+        header { background: var(--primary); color: white; padding: 15px; border-radius: 0 0 20px 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); position: sticky; top: 0; z-index: 1000; }
+        .flex-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+        /* الكروت والواجهة */
+        .container { padding: 15px; }
+        .card { background: white; border-radius: 15px; padding: 15px; margin-bottom: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .card-header { font-weight: bold; color: var(--primary); border-right: 4px solid var(--accent); padding-right: 10px; margin-bottom: 15px; display: flex; justify-content: space-between; }
+
+        /* الجدول الإمبراطوري */
+        .table-area { overflow-x: auto; border: 1px solid #ccc; border-radius: 10px; }
+        table { width: 100%; border-collapse: collapse; min-width: 850px; background: white; }
+        th { background: #f1f1f1; color: var(--primary); padding: 10px; border: 1px solid #ddd; font-size: 12px; }
+        td { padding: 10px; text-align: center; border: 1px solid #eee; font-size: 14px; }
+        .is-p { background: #2ecc71 !important; color: white !important; font-weight: bold; }
+        .is-p::after { content: ' ✔'; }
+        .day-cell { cursor: pointer; min-width: 45px; }
+
+        /* الأزرار والحذف */
+        .btn { padding: 10px 15px; border-radius: 10px; border: none; cursor: pointer; font-weight: bold; color: white; transition: 0.3s; }
+        .btn-blue { background: var(--accent); } .btn-red { background: var(--danger); } .btn-green { background: var(--success); }
+        .del-btn { color: var(--danger); cursor: pointer; font-weight: bold; margin-left: 10px; }
+        .input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ddd; margin-bottom: 10px; box-sizing: border-box; }
+
+        /* المنيو السفلي */
+        .nav { position: fixed; bottom: 0; width: 100%; background: white; display: flex; height: 70px; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); border-top: 1px solid #ddd; }
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #888; cursor: pointer; }
+        .nav-item.active { color: var(--accent); font-weight: bold; }
+
+        /* التنبيه الضخم */
+        #flash-msg { position: fixed; top: 20%; left: 50%; transform: translate(-50%, -50%); padding: 20px 40px; border-radius: 20px; color: white; font-weight: bold; z-index: 2000; display: none; box-shadow: 0 10px 30px rgba(0,0,0,0.3); text-align: center; }
+
+        @media print {
+            .no-print, .nav, header, .del-btn, #reader, #flash-msg { display: none !important; }
+            .container { padding: 0; } .card { border: none; box-shadow: none; padding: 0; }
+            table { width: 100% !important; border: 1px solid #000; }
+            th, td { border: 1px solid #000 !important; color: #000; }
+            .is-p { background: transparent !important; color: #000 !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="flash-msg"></div>
+
+<header class="no-print">
+    <div class="flex-row container">
+        <span style="font-size: 1.1rem; font-weight: bold;">نظام الراعي النهائي 🎖️</span>
+        <select id="classSelector" class="input" style="width:auto; margin:0; padding:5px" onchange="switchClass()"></select>
+    </div>
+</header>
+
+<div class="container">
+    <div id="page-scan" class="page">
+        <div class="card no-print">
+            <div class="card-header">📸 ماسح QR (تسجيل فوري)</div>
+            <div id="reader" style="border-radius:15px; overflow:hidden; background: #000;"></div>
+            <div id="status" style="text-align:center; margin-top:15px; font-weight:bold; color:var(--primary)">جاهز للمسح...</div>
+        </div>
+    </div>
+
+    <div id="page-admin" class="page" style="display:none;">
+        <div class="card no-print">
+            <div class="card-header">📲 مزامنة ونقل البيانات</div>
+            <div class="flex-row">
+                <button class="btn btn-blue" style="flex:1" onclick="exportData()">نسخ الكود 📋</button>
+                <button class="btn btn-green" style="flex:1" onclick="importData()">استلام الكود 📥</button>
+            </div>
+        </div>
+
+        <div class="card no-print">
+            <div class="card-header">⚙️ إدارة الفصول والأيام</div>
+            <div class="flex-row">
+                <input id="newClassName" class="input" style="margin:0" placeholder="اسم فصل جديد">
+                <button class="btn btn-green" onclick="addClass()">إضافة</button>
+                <button class="btn btn-red" onclick="delClass()">حذف</button>
+            </div>
+            <div id="days-config" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:15px"></div>
+        </div>
+
+        <div class="card no-print">
+            <div class="card-header">👥 إضافة أسماء جماعية</div>
+            <textarea id="namesArea" class="input" style="height:60px" placeholder="ضع الأسماء هنا (اسم في كل سطر)"></textarea>
+            <div class="flex-row">
+                <button class="btn btn-green" style="flex:1" onclick="addNames()">حفظ</button>
+                <button class="btn btn-red" style="flex:1" onclick="clearLogs()">تصفير الحضور ⚠️</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">📊 الكشف الرسمي
+                <button class="btn btn-blue no-print" onclick="window.print()">طباعة 🖨️</button>
+            </div>
+            <div class="table-area">
+                <table>
+                    <thead><tr id="h-row"></tr></thead>
+                    <tbody id="b-rows"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<nav class="nav no-print">
+    <div class="nav-item active" id="nav-scan" onclick="showPage('scan')"><span>📸</span><span>الماسح</span></div>
+    <div class="nav-item" id="nav-admin" onclick="showPage('admin')"><span>📊</span><span>الإدارة</span></div>
+</nav>
+
+<script>
+    const daysName = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+    let db = JSON.parse(localStorage.getItem('RAI_ULTIMATE_2026')) || {
+        active: "كشافة",
+        classes: { "كشافة": { members: [], logs: {}, serviceDays: [5] } }
+    };
+
+    function clean(s) { return s.trim().replace(/[أإآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' '); }
+
+    function showPage(p) {
+        document.querySelectorAll('.page').forEach(x => x.style.display='none');
+        document.getElementById('page-'+p).style.display='block';
+        document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+        document.getElementById('nav-'+p).classList.add('active');
+        refresh();
+    }
+
+    function refresh() {
+        let cls = db.classes[db.active];
+        document.getElementById('classSelector').innerHTML = Object.keys(db.classes).map(c => `<option ${c===db.active?'selected':''}>${c}</option>`).join('');
+        
+        let now = new Date(), m = now.getMonth(), y = now.getFullYear();
+        let daysInMonth = new Date(y, m+1, 0).getDate();
+        let sDates = [];
+        for(let i=1; i<=daysInMonth; i++) {
+            let d = new Date(y, m, i);
+            if(cls.serviceDays.includes(d.getDay())) sDates.push({num: i, name: daysName[d.getDay()], fullKey: `${y}-${m+1}-${i}`});
+        }
+
+        let h = `<th>م</th><th style="text-align:right">الاسم</th>` + sDates.map(d => `<th>${d.name}<br>${d.num}/${m+1}</th>`).join('') + `<th>ح</th><th>%</th>`;
+        document.getElementById('h-row').innerHTML = h;
+
+        document.getElementById('b-rows').innerHTML = cls.members.sort().map((m, idx) => {
+            let pCount = 0;
+            let row = `<td>${idx+1}</td><td style="text-align:right; font-weight:bold"><span class="del-btn no-print" onclick="delMember('${m}')">❌</span>${m}</td>`;
+            sDates.forEach(sd => {
+                let ok = cls.logs[m] && cls.logs[m].includes(sd.fullKey);
+                if(ok) pCount++;
+                row += `<td id="cell-${clean(m)}-${sd.fullKey}" class="day-cell ${ok?'is-p':''}" onclick="toggleP('${m}','${sd.fullKey}')"></td>`;
+            });
+            let per = sDates.length ? Math.round((pCount/sDates.length)*100) : 0;
+            return `<tr>${row}<td>${pCount}</td><td>${per}%</td></tr>`;
+        }).join('');
+    }
+
+    function toggleP(name, key) {
+        let cls = db.classes[db.active];
+        if(!cls.logs[name]) cls.logs[name] = [];
+        if(cls.logs[name].includes(key)) cls.logs[name] = cls.logs[name].filter(x => x !== key);
+        else cls.logs[name].push(key);
+        save();
+    }
+
+    function flash(msg, color) {
+        const el = document.getElementById('flash-msg');
+        el.innerText = msg; el.style.background = color; el.style.display = 'block';
+        setTimeout(() => { el.style.display = 'none'; }, 3000);
+    }
+
+    function addNames() {
+        document.getElementById('namesArea').value.split('\n').forEach(n => {
+            let t = n.trim(); if(t && !db.classes[db.active].members.includes(t)) db.classes[db.active].members.push(t);
+        });
+        document.getElementById('namesArea').value = ''; save();
+    }
+
+    function delMember(n) { if(confirm('حذف '+n+'؟')) { db.classes[db.active].members = db.classes[db.active].members.filter(x=>x!==n); save(); } }
+    function clearLogs() { if(confirm('مسح حضور الفصل بالكامل؟')) { db.classes[db.active].logs = {}; save(); } }
+    function addClass() { let n = document.getElementById('newClassName').value.trim(); if(n) { db.classes[n] = { members: [], logs: {}, serviceDays: [5] }; db.active = n; save(); } }
+    function delClass() { if(Object.keys(db.classes).length > 1 && confirm('حذف الفصل؟')) { delete db.classes[db.active]; db.active = Object.keys(db.classes)[0]; save(); } }
+    function save() { localStorage.setItem('RAI_ULTIMATE_2026', JSON.stringify(db)); refresh(); }
+    function switchClass() { db.active = document.getElementById('classSelector').value; save(); renderDays(); }
+    function exportData() { navigator.clipboard.writeText(JSON.stringify(db)); alert("تم النسخ!"); }
+    function importData() { let p = prompt("حط الكود هنا:"); if(p) { try { JSON.parse(p); localStorage.setItem('RAI_ULTIMATE_2026', p); location.reload(); } catch(e) {} } }
+
+    function renderDays() {
+        let sd = db.classes[db.active].serviceDays;
+        document.getElementById('days-config').innerHTML = daysName.map((d, i) => `<div onclick="toggleDay(${i})" style="padding:10px; text-align:center; border-radius:10px; cursor:pointer; border:1px solid #ddd; background:${sd.includes(i)?'var(--accent)':'#fff'}; color:${sd.includes(i)?'#fff':'#333'}">${d}</div>`).join('');
+    }
+    function toggleDay(i) {
+        let sd = db.classes[db.active].serviceDays;
+        if(sd.includes(i)) sd.splice(sd.indexOf(i), 1); else sd.push(i);
+        save(); renderDays();
+    }
+
+    function startScanner() {
+        let sc = new Html5Qrcode("reader");
+        sc.start({ facingMode: "environment" }, { fps: 20, qrbox: 250 }, (text) => {
+            let scanned = clean(text);
+            let cls = db.classes[db.active];
+            let found = cls.members.find(m => clean(m) === scanned);
+            
+            if(found) {
+                let now = new Date(), k = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}`;
+                if(!cls.logs[found]) cls.logs[found] = [];
+                if(!cls.logs[found].includes(k)) {
+                    cls.logs[found].push(k); 
+                    localStorage.setItem('RAI_ULTIMATE_2026', JSON.stringify(db)); // حفظ إجباري
+                    if(navigator.vibrate) navigator.vibrate([200, 100, 200]);
+                    flash("✅ تم تسجيل حضور: " + found, "var(--success)");
+                    refresh(); // تحديث الجدول فوراً
+                } else {
+                    flash("⚠️ " + found + " مسجل بالفعل!", "#f39c12");
+                }
+            } else {
+                flash("❌ الاسم غير موجود بالقائمة!", "var(--danger)");
+            }
+        }).catch(()=>{});
+    }
+
+    renderDays(); refresh(); startScanner();
+</script>
+</body>
+</html>
